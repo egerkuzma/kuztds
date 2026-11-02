@@ -119,16 +119,8 @@ func main() {
 	}
 
 	// Group config (phase 6): JSON file. Without it — the built-in demo group.
-	var groups *config.Groups
 	groupsFile := os.Getenv("KUZTDS_GROUPS_FILE")
-	if groupsFile != "" {
-		if gg, err := config.LoadGroups(groupsFile); err != nil {
-			log.Warn("groups file not loaded, using demo", "err", err)
-		} else {
-			groups = gg
-			log.Info("groups loaded", "count", len(gg.List()))
-		}
-	}
+	groups := loadGroups(groupsFile, log)
 
 	// Separation lists, held in memory for the same reason as the ip lists: the
 	// previous implementation re-read and re-scanned the whole file on every
@@ -247,6 +239,25 @@ func main() {
 	}
 	cancel()
 	log.Info("engine stopped")
+}
+
+// loadGroups reads the groups file named by KUZTDS_GROUPS_FILE. With no file
+// configured it returns nil, which selects the demo group. A configured file
+// that cannot be read yields an empty set rather than the demo: the demo
+// redirects to example.com, and live traffic must not land there because a
+// deploy shipped a broken JSON. With an empty set every request gets the trash
+// answer until the watcher picks up a fixed file.
+func loadGroups(path string, log *slog.Logger) *config.Groups {
+	if path == "" {
+		return nil
+	}
+	gg, err := config.LoadGroups(path)
+	if err != nil {
+		log.Error("groups file not loaded, serving trash until it is fixed", "path", path, "err", err)
+		return config.NewGroups()
+	}
+	log.Info("groups loaded", "count", len(gg.List()))
+	return gg
 }
 
 // demoGroup — built-in demo configuration used when KUZTDS_GROUPS_FILE is not set.

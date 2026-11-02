@@ -72,7 +72,7 @@ go run ./cmd/cron
 |----------|---------|
 | `KUZTDS_LISTEN` | listen address (`:8080`) |
 | `KUZTDS_DATA_DIR` | directory of `.dat` lists (IP, wap, signatures) |
-| `KUZTDS_GROUPS_FILE` | JSON groups config (without it — built-in demo) |
+| `KUZTDS_GROUPS_FILE` | JSON groups config (without it — built-in demo; set but unreadable — no groups, every request gets the trash answer until the file is fixed) |
 | `KUZTDS_TRUSTED_PROXIES` | trusted proxy CIDRs (for XFF/CF), comma-separated |
 | `KUZTDS_GEO_DB` | path to a MaxMind-format City or Country `.mmdb` (GeoLite2, GeoIP2, DB-IP Lite). Without it the country comes from `CF-IPCountry` and city/region/time zone are unknown. Test DBs are in `internal/geo/testdata/` |
 | `KUZTDS_ASN_DB` | path to a MaxMind-format ASN `.mmdb`; without it the ASN / organization conditions never match |
