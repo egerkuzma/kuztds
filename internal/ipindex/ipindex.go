@@ -158,9 +158,10 @@ func lastAddr(p netip.Prefix) netip.Addr {
 
 // normalize turns the ranges into a sorted, non-overlapping set, merging
 // neighbours that carry the same label. Where ranges with different labels
-// overlap, the one that starts later wins inside its span, and of two starting
-// at the same address the narrower one wins (an exact repeat: the later line): a /24 of one operator nested in
-// another operator's /16 keeps its own label instead of inheriting the outer one.
+// overlap, the one that starts later wins inside its span; of two starting at
+// the same address the narrower one wins, and of two identical ones the later
+// line. A /24 of one operator nested in another operator's /16 keeps its own
+// label instead of inheriting the outer one.
 func normalize(in []rng) []rng {
 	if len(in) == 0 {
 		return in
