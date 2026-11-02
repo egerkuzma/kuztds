@@ -14,6 +14,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -289,7 +291,7 @@ var demoGroup = &config.Group{
 // flags and a correct TTL = UniqSeconds.
 // First visit (no cookie) → unique and the cookie is set; repeat → not unique.
 func cookieUnique(w http.ResponseWriter, r *http.Request, grp *config.Group) bool {
-	name := "ztu_" + grp.ID
+	name := cookieName("ztu_", grp.ID)
 	if _, err := r.Cookie(name); err == nil {
 		return false
 	}
@@ -302,6 +304,20 @@ func cookieUnique(w http.ResponseWriter, r *http.Request, grp *config.Group) boo
 		HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
 	return true
+}
+
+// cookieName builds a cookie name from a prefix and a group/stream name. Those
+// names are free text in the admin panel, and a name that is not a valid cookie
+// token ("Мобильные RU") makes http.SetCookie drop the cookie without a word.
+// A valid name is used as is, so cookies already issued keep working; any other
+// is replaced by a stable hash of itself.
+func cookieName(prefix, name string) string {
+	n := prefix + name
+	if (&http.Cookie{Name: n, Value: "1"}).Valid() == nil {
+		return n
+	}
+	sum := sha256.Sum256([]byte(name))
+	return prefix + "h" + hex.EncodeToString(sum[:8])
 }
 
 // newCID generates a short click identifier (for [CID]/postback).
@@ -349,7 +365,7 @@ func pickOut(w http.ResponseWriter, r *http.Request, counters *store.Counters, c
 	}
 	switch dist {
 	case "rotator":
-		name := "ztrot_" + groupID + "_" + stream
+		name := cookieName("ztrot_", groupID+"_"+stream)
 		idx := 0
 		if c, err := r.Cookie(name); err == nil {
 			if n, e := strconv.Atoi(c.Value); e == nil {
