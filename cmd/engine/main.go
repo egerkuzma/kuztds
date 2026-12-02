@@ -14,6 +14,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -119,16 +121,8 @@ func main() {
 	}
 
 	// Group config (phase 6): JSON file. Without it — the built-in demo group.
-	var groups *config.Groups
 	groupsFile := os.Getenv("KUZTDS_GROUPS_FILE")
-	if groupsFile != "" {
-		if gg, err := config.LoadGroups(groupsFile); err != nil {
-			log.Warn("groups file not loaded, using demo", "err", err)
-		} else {
-			groups = gg
-			log.Info("groups loaded", "count", len(gg.List()))
-		}
-	}
+	groups := loadGroups(groupsFile, log)
 
 	// Separation lists, held in memory for the same reason as the ip lists: the
 	// previous implementation re-read and re-scanned the whole file on every
@@ -249,6 +243,25 @@ func main() {
 	log.Info("engine stopped")
 }
 
+// loadGroups reads the groups file named by KUZTDS_GROUPS_FILE. With no file
+// configured it returns nil, which selects the demo group. A configured file
+// that cannot be read yields an empty set rather than the demo: the demo
+// redirects to example.com, and live traffic must not land there because a
+// deploy shipped a broken JSON. With an empty set every request gets the trash
+// answer until the watcher picks up a fixed file.
+func loadGroups(path string, log *slog.Logger) *config.Groups {
+	if path == "" {
+		return nil
+	}
+	gg, err := config.LoadGroups(path)
+	if err != nil {
+		log.Error("groups file not loaded, serving trash until it is fixed", "path", path, "err", err)
+		return config.NewGroups()
+	}
+	log.Info("groups loaded", "count", len(gg.List()))
+	return gg
+}
+
 // demoGroup — built-in demo configuration used when KUZTDS_GROUPS_FILE is not set.
 var demoGroup = &config.Group{
 	ID: "demo", Name: "demo", Status: true,
@@ -278,7 +291,7 @@ var demoGroup = &config.Group{
 // flags and a correct TTL = UniqSeconds.
 // First visit (no cookie) → unique and the cookie is set; repeat → not unique.
 func cookieUnique(w http.ResponseWriter, r *http.Request, grp *config.Group) bool {
-	name := "ztu_" + grp.ID
+	name := cookieName("ztu_", grp.ID)
 	if _, err := r.Cookie(name); err == nil {
 		return false
 	}
@@ -291,6 +304,20 @@ func cookieUnique(w http.ResponseWriter, r *http.Request, grp *config.Group) boo
 		HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
 	return true
+}
+
+// cookieName builds a cookie name from a prefix and a group/stream name. Those
+// names are free text in the admin panel, and a name that is not a valid cookie
+// token ("Мобильные RU") makes http.SetCookie drop the cookie without a word.
+// A valid name is used as is, so cookies already issued keep working; any other
+// is replaced by a stable hash of itself.
+func cookieName(prefix, name string) string {
+	n := prefix + name
+	if (&http.Cookie{Name: n, Value: "1"}).Valid() == nil {
+		return n
+	}
+	sum := sha256.Sum256([]byte(name))
+	return prefix + "h" + hex.EncodeToString(sum[:8])
 }
 
 // newCID generates a short click identifier (for [CID]/postback).
@@ -338,7 +365,7 @@ func pickOut(w http.ResponseWriter, r *http.Request, counters *store.Counters, c
 	}
 	switch dist {
 	case "rotator":
-		name := "ztrot_" + groupID + "_" + stream
+		name := cookieName("ztrot_", groupID+"_"+stream)
 		idx := 0
 		if c, err := r.Cookie(name); err == nil {
 			if n, e := strconv.Atoi(c.Value); e == nil {

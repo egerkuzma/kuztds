@@ -14,7 +14,7 @@ import (
 )
 
 // FileGroups — a GroupsStore backed by a JSON groups configuration file.
-// Save writes atomically (via a temporary file + rename).
+// Save writes atomically (a uniquely named temporary file + rename).
 type FileGroups struct {
 	path string
 }
@@ -42,11 +42,7 @@ func (f *FileGroups) Save(_ context.Context, groups []config.Group) error {
 	if err != nil {
 		return err
 	}
-	tmp := f.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, f.path)
+	return writeFileAtomic(f.path, b, 0o644)
 }
 
 // FileLists — a ListsStore backed by a directory of .dat files (IP lists, wap operators,

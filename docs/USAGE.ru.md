@@ -72,7 +72,7 @@ go run ./cmd/cron
 |------------|-----------|
 | `KUZTDS_LISTEN` | адрес прослушивания (`:8080`) |
 | `KUZTDS_DATA_DIR` | каталог `.dat`-списков (IP, wap, сигнатуры) |
-| `KUZTDS_GROUPS_FILE` | JSON-конфиг групп (без него — встроенная demo) |
+| `KUZTDS_GROUPS_FILE` | JSON-конфиг групп (без него — встроенная demo; задан, но не читается — групп нет, все запросы получают trash-ответ, пока файл не исправят) |
 | `KUZTDS_TRUSTED_PROXIES` | CIDR доверенных прокси (для XFF/CF), через запятую |
 | `KUZTDS_GEO_DB` | путь к City- или Country-базе `.mmdb` в формате MaxMind (GeoLite2, GeoIP2, DB-IP Lite). Без неё страна берётся из `CF-IPCountry`, а город/регион/часовой пояс неизвестны. Тестовые базы лежат в `internal/geo/testdata/` |
 | `KUZTDS_ASN_DB` | путь к ASN-базе `.mmdb` в формате MaxMind; без неё условия по ASN / организации не срабатывают никогда |
