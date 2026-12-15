@@ -152,3 +152,33 @@ func TestGroupsReloadLoadsNewlyReferencedIPList(t *testing.T) {
 		t.Error("the ip_list referenced by the new stream must be loaded by the reload")
 	}
 }
+
+func TestBrokenGroupsFileAtStartupServesTrashNotDemo(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "groups.json")
+	writeGroups(t, path, `[{"id":"promo",`)
+
+	groups := loadGroups(path, discardLog())
+	if groups == nil {
+		t.Fatal("a configured but broken file fell back to the demo group")
+	}
+	if _, ok := groups.Get("demo"); ok {
+		t.Fatal("demo group is live")
+	}
+
+	w := newWatcherFor(t, dir, path, groups)
+	writeGroups(t, path, `[{"id":"promo","status":true,"streams":[
+		{"name":"s","status":true,"out":{"redirect":"show_text","out":"FIXED"}}]}]`)
+	if changed, err := w.reload(); err != nil || !changed {
+		t.Fatalf("fixed file: changed=%v err=%v", changed, err)
+	}
+	if _, ok := groups.Get("promo"); !ok {
+		t.Error("fixed file was not picked up")
+	}
+}
+
+func TestNoGroupsFileSelectsDemo(t *testing.T) {
+	if loadGroups("", discardLog()) != nil {
+		t.Error("without KUZTDS_GROUPS_FILE the demo group must stay selected")
+	}
+}

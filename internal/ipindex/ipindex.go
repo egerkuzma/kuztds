@@ -156,34 +156,58 @@ func lastAddr(p netip.Prefix) netip.Addr {
 	return a
 }
 
-// normalize sorts ranges and merges overlapping/adjacent ones into a
-// non-overlapping set. When ranges with different labels overlap, the
-// label of the earlier one in order is kept (in real .dat files, ranges
-// within one file don't overlap, so this is safe).
+// normalize turns the ranges into a sorted, non-overlapping set, merging
+// neighbours that carry the same label. Where ranges with different labels
+// overlap, the one that starts later wins inside its span; of two starting at
+// the same address the narrower one wins, and of two identical ones the later
+// line. A /24 of one operator nested in another operator's /16 keeps its own
+// label instead of inheriting the outer one.
 func normalize(in []rng) []rng {
 	if len(in) == 0 {
 		return in
 	}
-	sort.Slice(in, func(i, j int) bool {
+	sort.SliceStable(in, func(i, j int) bool {
 		if c := in[i].lo.Compare(in[j].lo); c != 0 {
 			return c < 0
 		}
-		return in[i].hi.Compare(in[j].hi) < 0
+		return in[i].hi.Compare(in[j].hi) > 0
 	})
-	out := make([]rng, 0, len(in))
-	out = append(out, in[0])
-	for _, r := range in[1:] {
-		last := &out[len(out)-1]
-		next := last.hi.Next()
-		adjacent := next.IsValid() && r.lo.Compare(next) == 0
-		if r.lo.Compare(last.hi) <= 0 || adjacent {
-			if r.hi.Compare(last.hi) > 0 {
-				last.hi = r.hi
-			}
-			continue
+	var (
+		out   = make([]rng, 0, len(in))
+		stack []rng
+		pos   netip.Addr
+	)
+	emit := func(lo, hi netip.Addr, label string) {
+		if n := len(out); n > 0 && out[n-1].label == label && out[n-1].hi.Next() == lo {
+			out[n-1].hi = hi
+			return
 		}
-		out = append(out, r)
+		out = append(out, rng{lo: lo, hi: hi, label: label})
 	}
+	// drain covers [pos, end] from the stack; an invalid end means "to the end".
+	drain := func(end netip.Addr) {
+		for len(stack) > 0 && pos.IsValid() && (!end.IsValid() || pos.Compare(end) <= 0) {
+			top := stack[len(stack)-1]
+			if top.hi.Compare(pos) < 0 {
+				stack = stack[:len(stack)-1]
+				continue
+			}
+			segEnd := top.hi
+			if end.IsValid() && end.Compare(segEnd) < 0 {
+				segEnd = end
+			}
+			emit(pos, segEnd, top.label)
+			pos = segEnd.Next()
+		}
+	}
+	for _, r := range in {
+		if len(stack) > 0 && pos.IsValid() && pos.Compare(r.lo) < 0 {
+			drain(r.lo.Prev())
+		}
+		pos = r.lo
+		stack = append(stack, r)
+	}
+	drain(netip.Addr{})
 	return out
 }
 

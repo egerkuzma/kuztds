@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/egerkuzma/kuztds/internal/config"
@@ -93,5 +95,40 @@ func TestFileKeysValidation(t *testing.T) {
 	}
 	if _, err := fk.Read("g1", "../../x", false); err == nil {
 		t.Error("bad date must be rejected")
+	}
+}
+
+func TestFileGroupsConcurrentSavesNeverTearTheFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "groups.json")
+	fg := NewFileGroups(path)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 64)
+	for i := 0; i < 64; i++ {
+		groups := []config.Group{{ID: "g", Name: strings.Repeat("x", 1+i*4096)}}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- fg.Save(context.Background(), groups)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("save: %v", err)
+		}
+	}
+	if _, err := config.LoadGroups(path); err != nil {
+		t.Fatalf("file left by concurrent saves does not load: %v", err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Errorf("stray files after saves: %v", names)
 	}
 }
